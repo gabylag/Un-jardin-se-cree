@@ -1,18 +1,200 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fr">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Un jardin se cree">
-    <title>Un jardin se cree</title>
-    <link rel="stylesheet" href="styles.css">
-  </head>
-  <body>
-    <main>
-      <p class="eyebrow">Bienvenue</p>
-      <h1>Un jardin se cree</h1>
-      <p class="intro">Un espace pour faire grandir des idees, des projets et des fleurs.</p>
-      <a class="button" href="mailto:hello@example.com">Me contacter</a>
-    </main>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carte du jardin partagé</title>
+<style>
+:root{--libre:#f3efe2;--occ:#e8871e;--com:#3b6fd4;--ink:#2a2a22;--bg:#ecebe3;--card:#fbfaf6}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+header{max-width:1200px;margin:auto;padding:14px 16px 10px;display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
+h1{font:700 1.4rem Georgia,"Times New Roman",serif;margin:0}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.92rem}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:16px;height:16px;border-radius:4px;border:1.5px solid #0006}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:0 16px 28px;max-width:1200px;margin:auto}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+svg{width:100%;height:auto;display:block;border-radius:8px;background:#222;touch-action:manipulation}
+.p{fill-opacity:.58;stroke:#fff;stroke-width:3;cursor:pointer;transition:fill-opacity .15s}
+.p:hover{fill-opacity:.82}
+.p:focus-visible{outline:none;stroke:#000;stroke-width:6}
+.p.sel{fill-opacity:.85;stroke:#000;stroke-width:5}
+.p.dim{fill-opacity:.1}
+.libre{fill:var(--libre)}.occupee{fill:var(--occ)}.commune{fill:var(--com)}
+text.n{font:700 28px system-ui,sans-serif;fill:#fff;stroke:#000;stroke-width:6px;paint-order:stroke;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.trace .p,.trace text{pointer-events:none}
+.trace{cursor:crosshair}
+aside{background:var(--card);border-radius:8px;padding:16px;align-self:start;border:1px solid #0002}
+aside h2{font:700 1.15rem Georgia,serif;margin:0 0 8px}
+input[type=search]{width:100%;padding:9px 10px;font:inherit;border:1px solid #0004;border-radius:6px;background:#fff}
+.sw{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.85rem;color:#fff;margin-bottom:10px}
+.sw.libre{background:#8a8470}.sw.occupee{background:var(--occ)}.sw.commune{background:var(--com)}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px}
+dt{color:#6b6a5e}dd{margin:0;font-weight:600}
+.big{font:700 1.3rem Georgia,serif;margin:0 0 10px}
+.msg{padding:8px 12px;margin:0 16px 10px;border-radius:6px;background:#fff3cd;max-width:1168px}
+@media(min-width:1232px){.msg{margin:0 auto 10px}}
+.msg.err{background:#fde2e0}
+#tools{display:none;margin-top:12px;padding-top:12px;border-top:1px solid #0002;font-size:.9rem}
+#tools button{font:inherit;padding:6px 10px;margin:4px 4px 0 0;cursor:pointer}
+#tools textarea{width:100%;margin-top:8px;font:12px monospace}
+</style>
+</head>
+<body>
+<header>
+  <h1>Carte du jardin partagé</h1>
+  <div class="legend" id="legend"></div>
+</header>
+<div id="banner"></div>
+<main>
+  <svg id="map" viewBox="0 0 1080 1229" role="img" aria-label="Plan du jardin avec ses parcelles">
+    <image href="jardin.jpg" width="1080" height="1229"/>
+    <g id="zones"></g><g id="draft"></g>
+  </svg>
+  <aside>
+    <input type="search" id="q" placeholder="Rechercher un nom ou une parcelle" aria-label="Rechercher">
+    <div id="info" style="margin-top:14px"><p>Touchez une parcelle pour voir son occupant.</p></div>
+    <div id="tools">
+      <b>Mode tracé</b> : cliquez les coins d'une parcelle sur la carte.<br>
+      <button id="undo">Annuler le dernier point</button><button id="reset">Recommencer</button><button id="copy">Copier les points</button>
+      <textarea id="out" rows="3" readonly></textarea>
+    </div>
+  </aside>
+</main>
+<script>
+// ====== RÉGLAGES ======
+// Collez ici le lien CSV de l'onglet « Public » publié sur le web (Fichier > Partager > Publier sur le web > CSV).
+const CSV_URL = "";
+
+// Données de démonstration, utilisées tant que CSV_URL est vide. Contours approximatifs à redessiner.
+const DEMO = [
+ {parcelle:"1",points:"150,60 400,60 400,200 150,200",nom:"Martin",prenom:"Claire",anciennete:"2015",personnes:"3"},
+ {parcelle:"2",points:"420,60 700,60 700,200 420,200",nom:"Bernard",prenom:"Luc",anciennete:"2021",personnes:"2"},
+ {parcelle:"3",points:"60,230 300,230 300,420 60,420",nom:"Petit",prenom:"Sonia",anciennete:"2018",personnes:"4"},
+ {parcelle:"4",points:"320,230 600,230 600,420 320,420"},
+ {parcelle:"5",points:"720,200 1000,200 1000,420 720,420",nom:"Durand",prenom:"Hugo",anciennete:"2010",personnes:"1"},
+ {parcelle:"6",points:"500,560 760,560 760,800 500,800",commun:"Verger partagé"},
+ {parcelle:"7",points:"780,560 1000,560 1000,800 780,800"},
+ {parcelle:"8",points:"100,640 400,640 400,950 100,950",commun:"Aromatiques et compost"}
+];
+
+// ====== CODE ======
+const $=id=>document.getElementById(id), NS="http://www.w3.org/2000/svg";
+const LABEL={libre:"Libre",occupee:"Occupée",commune:"Commune"};
+let parcels=[], selected=null;
+
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+
+function parseCSV(t){const r=[];let row=[],f="",q=false;
+ for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c=='"')q=true;
+  else if(c==','){row.push(f);f=""}
+  else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;row.push(f);r.push(row);row=[];f=""}
+  else f+=c}
+ if(f||row.length){row.push(f);r.push(row)}
+ return r}
+
+function fromCSV(text){
+ const rows=parseCSV(text), head=rows.shift().map(norm);
+ return rows.map(r=>Object.fromEntries(head.map((h,i)=>[h,(r[i]||"").trim()])));
+}
+
+function prepare(list){
+ return list.map(d=>{
+  const pts=(d.points||"").trim().split(/\s+/).map(p=>p.split(",").map(Number)).filter(p=>p.length==2&&!p.some(isNaN));
+  if(pts.length<3||!d.parcelle)return null;
+  const statut=d.commun?"commune":(d.nom||d.prenom?"occupee":"libre");
+  return {...d,pts,statut};
+ }).filter(Boolean);
+}
+
+function render(){
+ const g=$("zones");g.innerHTML="";
+ parcels.forEach(p=>{
+  const poly=document.createElementNS(NS,"polygon");
+  poly.setAttribute("points",p.pts.map(x=>x.join(",")).join(" "));
+  poly.setAttribute("class","p "+p.statut);
+  poly.setAttribute("tabindex","0");
+  poly.setAttribute("role","button");
+  poly.setAttribute("aria-label","Parcelle "+p.parcelle+", "+LABEL[p.statut]);
+  poly.onclick=()=>select(p);
+  poly.onkeydown=e=>{if(e.key=="Enter"||e.key==" "){e.preventDefault();select(p)}};
+  p.el=poly;g.appendChild(poly);
+  const t=document.createElementNS(NS,"text");
+  t.setAttribute("class","n");
+  t.setAttribute("x",p.pts.reduce((s,x)=>s+x[0],0)/p.pts.length);
+  t.setAttribute("y",p.pts.reduce((s,x)=>s+x[1],0)/p.pts.length);
+  t.textContent=p.parcelle;g.appendChild(t);
+ });
+ const n=s=>parcels.filter(p=>p.statut==s).length;
+ $("legend").innerHTML=["libre","occupee","commune"].map(s=>`<span><i style="background:var(--${s=="occupee"?"occ":s=="commune"?"com":"libre"})"></i>${LABEL[s]}s (${n(s)})</span>`.replace("Libres","Libres").replace("Occupées","Occupées")).join("");
+}
+
+function select(p){
+ selected=p;parcels.forEach(x=>x.el.classList.toggle("sel",x===p));
+ let h=`<h2>Parcelle ${esc(p.parcelle)}</h2><span class="sw ${p.statut}">${LABEL[p.statut]}</span>`;
+ if(p.statut=="commune")h+=`<p class="big">${esc(p.commun)}</p>`;
+ else if(p.statut=="occupee"){
+  h+=`<p class="big">${esc(p.prenom)} ${esc(p.nom)}</p><dl>`+
+   (p.anciennete?`<dt>Ancienneté</dt><dd>${esc(p.anciennete)}</dd>`:"")+
+   (p.personnes?`<dt>Personnes</dt><dd>${esc(p.personnes)}</dd>`:"")+`</dl>`;
+ }else h+=`<p>Cette parcelle est disponible.</p>`;
+ $("info").innerHTML=h;
+}
+
+$("q").oninput=e=>{
+ const v=norm(e.target.value);
+ parcels.forEach(p=>{
+  const hay=norm([p.parcelle,p.nom,p.prenom,p.commun].join(" "));
+  p.el.classList.toggle("dim",!!v&&!hay.includes(v));
+ });
+};
+
+// Mode tracé : ouvrir la page avec #trace à la fin de l'adresse
+let draft=[];
+function drawDraft(){
+ const d=$("draft");d.innerHTML="";
+ if(draft.length){
+  const l=document.createElementNS(NS,"polyline");
+  l.setAttribute("points",draft.map(p=>p.join(",")).join(" "));
+  l.setAttribute("style","fill:#fff3;stroke:#ff0;stroke-width:3");d.appendChild(l);
+  draft.forEach(p=>{const c=document.createElementNS(NS,"circle");
+   c.setAttribute("cx",p[0]);c.setAttribute("cy",p[1]);c.setAttribute("r",6);c.setAttribute("fill","#ff0");d.appendChild(c)});
+ }
+ $("out").value=draft.map(p=>p.join(",")).join(" ");
+}
+if(location.hash=="#trace"){
+ const svg=$("map");svg.classList.add("trace");$("tools").style.display="block";
+ svg.addEventListener("click",e=>{
+  const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+  const q=pt.matrixTransform(svg.getScreenCTM().inverse());
+  draft.push([Math.round(q.x),Math.round(q.y)]);drawDraft();
+ });
+ $("undo").onclick=()=>{draft.pop();drawDraft()};
+ $("reset").onclick=()=>{draft=[];drawDraft()};
+ $("copy").onclick=()=>{$("out").select();navigator.clipboard&&navigator.clipboard.writeText($("out").value)};
+}
+
+async function init(){
+ let list;
+ if(!CSV_URL){
+  list=DEMO;
+  $("banner").innerHTML='<p class="msg">Données de démonstration : renseignez CSV_URL dans le fichier pour afficher les vraies parcelles.</p>';
+ }else{
+  try{
+   const r=await fetch(CSV_URL);if(!r.ok)throw 0;
+   list=fromCSV(await r.text());
+  }catch(e){
+   $("banner").innerHTML='<p class="msg err">Impossible de charger les données. Vérifiez que l\'onglet est publié au format CSV et rechargez la page.</p>';
+   list=[];
+  }
+ }
+ parcels=prepare(list);render();
+}
+init();
+</script>
+</body>
 </html>
