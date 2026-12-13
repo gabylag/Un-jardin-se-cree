@@ -75,9 +75,13 @@ dt{color:#6b6a5e}dd{margin:0;font-weight:600}
 <script>
 // ====== RÉGLAGES ======
 // Collez ici le lien CSV de l'onglet « Public » publié sur le web (Fichier > Partager > Publier sur le web > CSV).
-const CSV_URL = "https://doc-0s-2o-sheets.googleusercontent.com/pub/ok32rihtdt661fe3en5hddvfqc/b62k99hc67b67lvicgpvml9338/1797077450000/105413367453203085296/105413367453203085296/e@2PACX-1vSVwv1kOQxFCidtQfOsS7TLv2vjo1qbedPB8_ehj0iJqiCvVCcDQO4UMqoGMJ2vbbbcHTBfPRH-4QRn?gid=2034909476&single=true&output=csv&dat=AOkZMVlFyTUYbKXOOR5Wbx8Ep_DqJc5YMSV7m9sA_mnNEnm3YOoRGXcbdWGANeFUy3emc5wV8yzJz9mXniT-9o66-BDz1cALSVWSOjY4nocZmoFrMnxOWkcvMFR4WyJAcWSWxkY8fXBmMRZ9TeXOIz8cKoqCs6UQX8YryuKpjLYIuDgh3ew0-17rKt6NlkRDDU7NViBaMzmWL8XAorK-bvYObPD53BnlkvKW3mzldBpUUaRR3V7pplSWedpu8s382oEzEI7YzoToxNuBQO2ykRo-RaP8bb0CKxUqiIrBx-Qm0M46PIuJ6p_BCzbRzUfCtt2atsivUGWi140tCetSKLbRwRRqq250KPA0YNToPier3qY6RRfnUe-hHt535E-Iaibabbfhm5q8qO2fI_xHE8Phhc5EYrLBX2G9S5Ddp-an_fTeX-Lnog2GAF7ul8yltXOQIsYE7Yk0PQoaMLQZ0D_e6Jxpdwx2P9Q2TG-0KEUfrE9WauyY_KXqUVLiHmfZf8GEAHMCq-ZzvKvEkc0zWuEPFNl6lUB04yBkeU3tIEROO0eYGGi-wLg9z43IH6QwVeIBeD95M0DJgYKMcg1lPnjoTTqNStBiaHJjr9hRK_3o6ADcLb2KJlUM5GWGQCD3OAyORQZJXugJ1PRfkBDtl6q-PI3EIXLyV-vJtHKWx0wdYSw1VJZoHEK4c9Q7gA6LE5uorqoQ3PCz6bYrcg9MqzkrhspXYdQXp5RS9yboVoQbeG0hUwGNZS53rgm9TDA_pI3Fk6Si3whYZ-IjYRwn_hpzK2Q7X7-qnX0m-afvgLgiGRr_SrOlOWXgsvT1WewYWQkuZX0S45Bu8Euxwphy1uynRyIhzX8kKdYTEuZPABy8C1W5-3jPniUV1PfHsd8A5qKMQlnaynlPP5i6iwWCtL2G_66sGNJYNgYjGTx8XRF2EB38cd8p2CvDpXSWdVWZRq0PiUzrTNIeNPXats1RD9zfmoS3UJFn3uj3jy8fijR-dkxfS__GAl7f6DhGf53hS-aXK4-D4-sASQYOg-tn9-yQ1jMun5PE5uu9Pi9gUU3FtWtriPA-Jf4TzaOVSC1fqFGeGj84ufYSYvA";
+const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSVwv1kOQxFCidtQfOsS7TLv2vjo1qbedPB8_ehj0iJqiCvVCcDQO4UMqoGMJ2vbbbcHTBfPRH-4QRn/pub?gid=2034909476&single=true&output=csv";
 
-// Données de démonstration, utilisées tant que CSV_URL est vide. Contours approximatifs à redessiner.
+// Alternative au CSV si le navigateur le bloque : adresse de déploiement du script Google Apps Script (se termine par /exec).
+// Quand DATA_URL est renseignée, elle est utilisée à la place de CSV_URL.
+const DATA_URL = "";
+
+// Données de démonstration, utilisées tant que CSV_URL et DATA_URL sont vides. Contours approximatifs à redessiner.
 const DEMO = [
  {parcelle:"1",nomparcelle:"Les Fraisiers",points:"150,60 400,60 400,200 150,200",nom:"Martin",prenom:"Claire",anciennete:"2015",personnes:"3"},
  {parcelle:"2",points:"420,60 700,60 700,200 420,200",nom:"Bernard",prenom:"Luc",anciennete:"2021",personnes:"2"},
@@ -200,15 +204,32 @@ if(location.hash=="#trace"){
  $("copy").onclick=()=>{$("out").select();navigator.clipboard&&navigator.clipboard.writeText($("out").value)};
 }
 
+function jsonp(url){return new Promise((res,rej)=>{
+ const cb="cb"+Date.now(),sc=document.createElement("script");
+ const end=()=>{clearTimeout(t);sc.remove();delete window[cb]};
+ const t=setTimeout(()=>{end();rej(new Error("délai dépassé"))},15000);
+ window[cb]=d=>{end();res(d)};
+ sc.onerror=()=>{end();rej(new Error("script injoignable"))};
+ sc.src=url+(url.includes("?")?"&":"?")+"callback="+cb;document.head.appendChild(sc);
+})}
+function fromRows(rows){
+ const head=rows.shift().map(h=>norm(String(h)));
+ return rows.map(r=>Object.fromEntries(head.map((h,i)=>[h,String(r[i]??"").trim()])));
+}
+
 async function init(){
  let list;
- if(!CSV_URL){
+ if(!CSV_URL&&!DATA_URL){
   list=DEMO;
   $("banner").innerHTML='<p class="msg">Données de démonstration : renseignez CSV_URL dans le fichier pour afficher les vraies parcelles.</p>';
  }else{
   try{
-   const r=await fetch(CSV_URL);if(!r.ok)throw new Error("HTTP "+r.status);
-   list=fromCSV(await r.text());
+   if(DATA_URL)list=fromRows(await jsonp(DATA_URL.trim()));
+   else{
+    const r=await fetch(CSV_URL.trim().replace(/&amp;/g,"&"));
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    list=fromCSV(await r.text());
+   }
   }catch(e){
    console.error("Chargement CSV :",e);
    $("banner").innerHTML='<p class="msg err">Impossible de charger les données ('+esc(e.message||e)+'). Si la page est ouverte dans un aperçu (messagerie, application), ouvrez-la dans un navigateur ; sinon vérifiez que l\'onglet est publié au format CSV.</p>';
